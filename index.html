@@ -1,0 +1,1061 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>証明写真 印刷シート</title>
+  <style>
+    /* ===== リセット ===== */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    /* ===== 画面レイアウト ===== */
+    body {
+      background: #4a4a4a;
+      font-family: sans-serif;
+      display: flex;
+      gap: 0;
+      min-height: 100vh;
+    }
+
+    /* 左ペイン */
+    #left-pane {
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    #left-pane h1 { color: #fff; font-size: 14px; }
+
+    .top-controls {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .top-controls button {
+      padding: 6px 16px;
+      font-size: 12px;
+      border: none;
+      border-radius: 4px;
+      background: #27ae60;
+      color: #fff;
+      cursor: pointer;
+    }
+
+    /* ===== 用紙（L版: 89mm × 127mm） ===== */
+    .page {
+      width:  89mm;
+      height: 127mm;
+      background: #fff;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 3px 12px rgba(0,0,0,0.7);
+      flex-shrink: 0;
+    }
+
+    /* ===== 写真アイテム（絶対配置） ===== */
+    .photo-item {
+      position: absolute;
+      overflow: hidden;
+      cursor: crosshair;
+      user-select: none;
+    }
+
+    .photo-item.selected { outline: 0.6mm solid #e67e22 !important; }
+    .photo-item.drag-over {
+      outline: 0.8mm solid #2980b9 !important;
+      background: rgba(41,128,185,0.15);
+    }
+
+    .photo-item canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .photo-item .placeholder {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #e0e0e0;
+      color: #999;
+      font-size: 2.3mm;
+      text-align: center;
+      line-height: 1.6;
+      gap: 1mm;
+      pointer-events: none;
+    }
+
+    .photo-item .placeholder .icon { font-size: 5mm; opacity: 0.45; }
+    .photo-item.has-image .placeholder { display: none; }
+
+    .photo-label {
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      text-align: center;
+      font-size: 1.7mm;
+      color: rgba(255,255,255,0.9);
+      background: rgba(0,0,0,0.4);
+      padding: 0.3mm 0;
+      pointer-events: none;
+    }
+
+    /* page-wrapper: page と trim-marks SVG をまとめる相対配置コンテナ */
+    #page-wrapper {
+      position: relative;
+      width: 89mm;
+      height: 127mm;
+      flex-shrink: 0;
+    }
+
+    /* トンボ用 SVG: page と同じ位置に重ね、overflow: visible で外側へはみ出す */
+    #trim-marks {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+      pointer-events: none;
+      z-index: 20; /* page より前面 */
+    }
+
+    /* ===== 右ペイン ===== */
+    #right-pane {
+      background: #3a3a3a;
+      width: 270px;
+      min-height: 100vh;
+      padding: 20px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      border-left: 1px solid #222;
+      overflow-y: auto;
+    }
+
+    #right-pane h2 {
+      color: #fff;
+      font-size: 13px;
+      border-bottom: 1px solid #555;
+      padding-bottom: 8px;
+    }
+
+    .panel-hint { color: #aaa; font-size: 11px; line-height: 1.6; }
+
+    /* レイアウト選択 */
+    .layout-section { display: flex; flex-direction: column; gap: 6px; }
+    .layout-section h3 { color: #ccc; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+
+    .layout-btn {
+      padding: 7px 10px;
+      font-size: 11px;
+      border: 1px solid #666;
+      border-radius: 4px;
+      background: #555;
+      color: #ddd;
+      cursor: pointer;
+      text-align: left;
+      line-height: 1.4;
+    }
+    .layout-btn.active {
+      background: #2980b9;
+      border-color: #2980b9;
+      color: #fff;
+    }
+    .layout-btn small { color: #aaa; font-size: 10px; }
+    .layout-btn.active small { color: #cce; }
+
+    /* 枠選択ボタン */
+    .slot-section { display: flex; flex-direction: column; gap: 6px; }
+    .slot-section h3 { color: #ccc; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+
+    .slot-buttons {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+    }
+
+    .slot-btn {
+      padding: 5px 2px;
+      font-size: 10px;
+      border: 1px solid #666;
+      border-radius: 4px;
+      background: #555;
+      color: #ddd;
+      cursor: pointer;
+      text-align: center;
+      line-height: 1.3;
+    }
+    .slot-btn.active {
+      background: #e67e22;
+      border-color: #e67e22;
+      color: #fff;
+    }
+
+    /* 調整コントロール */
+    .adj-section { display: flex; flex-direction: column; gap: 10px; }
+    .adj-section h3 { color: #ccc; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+
+    .adj-row { display: flex; align-items: center; gap: 8px; }
+    .adj-row label { color: #bbb; font-size: 11px; width: 24px; flex-shrink: 0; }
+    .adj-row input[type=range] { flex: 1; accent-color: #e67e22; }
+    .adj-row .val { color: #fff; font-size: 11px; width: 38px; text-align: right; flex-shrink: 0; }
+
+    /* 全同期チェックボックス */
+    .sync-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      background: #444;
+      border-radius: 4px;
+      border: 1px solid #666;
+    }
+    .sync-row input[type=checkbox] { accent-color: #e67e22; width: 14px; height: 14px; cursor: pointer; }
+    .sync-row label { color: #ddd; font-size: 11px; cursor: pointer; line-height: 1.4; }
+
+    .reset-btn {
+      padding: 6px 0;
+      font-size: 12px;
+      border: 1px solid #666;
+      border-radius: 4px;
+      background: transparent;
+      color: #ccc;
+      cursor: pointer;
+      width: 100%;
+    }
+    .reset-btn:hover { background: #555; }
+
+    .adj-section.disabled { opacity: 0.35; pointer-events: none; }
+
+    .drag-hint {
+      color: #888;
+      font-size: 10px;
+      line-height: 1.6;
+      border-top: 1px solid #555;
+      padding-top: 10px;
+    }
+
+    /* 使い方セクション */
+    .howto-section {
+      border-top: 1px solid #555;
+      padding-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .howto-section h3 {
+      color: #ccc;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin: 0;
+    }
+    .howto-block { display: flex; flex-direction: column; gap: 4px; }
+    .howto-block h4 {
+      color: #e67e22;
+      font-size: 11px;
+      margin: 0;
+    }
+    .howto-block ol, .howto-block ul {
+      margin: 0;
+      padding-left: 16px;
+      color: #bbb;
+      font-size: 10px;
+      line-height: 1.7;
+    }
+    .howto-block .note {
+      background: #2c2c2c;
+      border-left: 2px solid #e67e22;
+      padding: 5px 8px;
+      border-radius: 0 3px 3px 0;
+      color: #ccc;
+      font-size: 10px;
+      line-height: 1.6;
+    }
+    .howto-block table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 10px;
+      color: #bbb;
+    }
+    .howto-block th {
+      background: #444;
+      color: #ddd;
+      padding: 3px 5px;
+      text-align: left;
+      font-weight: normal;
+    }
+    .howto-block td {
+      padding: 3px 5px;
+      border-top: 1px solid #444;
+      vertical-align: top;
+    }
+
+    /* ===== 印刷用スタイル ===== */
+    @media print {
+      @page { size: 89mm 127mm; margin: 0; }
+      body { display: block; background: none; }
+      #left-pane { padding: 0; }
+      #left-pane h1, .top-controls, #right-pane { display: none !important; }
+      #page-wrapper {
+        width: 89mm; height: 127mm;
+        overflow: visible;
+      }
+      .page {
+        width: 89mm; height: 127mm;
+        box-shadow: none; overflow: hidden;
+      }
+      .photo-item,
+      .photo-item.selected,
+      .photo-item.drag-over {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+        cursor: default;
+        outline: none !important;
+        box-shadow: none !important;
+      }
+      .photo-label, .placeholder { display: none !important; }
+      #trim-marks { display: block !important; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ===== 左ペイン ===== -->
+<div id="left-pane">
+  <h1>証明写真 印刷シート（L版 89×127mm）<span id="revision" style="font-size:0.6em;font-weight:normal;color:#888;margin-left:8px;">rev.20</span></h1>
+  <div class="top-controls">
+    <button onclick="window.print()">印刷する</button>
+  </div>
+
+  <!-- L版用紙ラッパー（トンボ用に overflow: visible） -->
+  <div id="page-wrapper">
+    <div class="page" id="page">
+      <!-- 写真枠は JS で動的生成 -->
+    </div>
+    <!-- トンボ SVG は page の外に置き、page 上に重ねる -->
+    <svg id="trim-marks" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+</div>
+
+<!-- ===== 右ペイン ===== -->
+<div id="right-pane">
+  <h2>レイアウト・画像調整</h2>
+
+  <!-- レイアウト選択 -->
+  <div class="layout-section">
+    <h3>レイアウト</h3>
+    <button class="layout-btn active" data-layout="0">
+      混合<br><small>55×50 / 40×30 / 30×25 混在（4枚）</small>
+    </button>
+    <button class="layout-btn" data-layout="1">
+      履歴書<br><small>40×30mm（4枚）</small>
+    </button>
+    <button class="layout-btn" data-layout="2">
+      免許証<br><small>30×24mm（6枚）</small>
+    </button>
+    <button class="layout-btn" data-layout="3">
+      パスポート<br><small>45×35mm（4枚）</small>
+    </button>
+    <button class="layout-btn" data-layout="4">
+      大型<br><small>60×40mm 横向き（2枚）</small>
+    </button>
+  </div>
+
+  <!-- 全同期チェックボックス -->
+  <div class="sync-row">
+    <input type="checkbox" id="chk-sync">
+    <label for="chk-sync">すべての写真に適用<br><small style="color:#888">ONにすると調整が全枠に同期されます</small></label>
+  </div>
+
+  <!-- 枠選択 -->
+  <div class="slot-section">
+    <h3>枠を選択</h3>
+    <div class="slot-buttons" id="slot-buttons"></div>
+  </div>
+
+  <!-- 調整スライダー -->
+  <div class="adj-section disabled" id="adj-section">
+    <h3>拡大率・位置</h3>
+    <div class="adj-row">
+      <label>拡大</label>
+      <input type="range" id="sl-zoom" min="50" max="300" step="1" value="100" oninput="onSliderChange()">
+      <span class="val" id="val-zoom">100%</span>
+    </div>
+    <div class="adj-row">
+      <label>X</label>
+      <input type="range" id="sl-x" min="-100" max="100" step="1" value="0" oninput="onSliderChange()">
+      <span class="val" id="val-x">0%</span>
+    </div>
+    <div class="adj-row">
+      <label>Y</label>
+      <input type="range" id="sl-y" min="-100" max="100" step="1" value="0" oninput="onSliderChange()">
+      <span class="val" id="val-y">0%</span>
+    </div>
+    <button class="reset-btn" onclick="resetTransform()">この枠をリセット</button>
+  </div>
+
+  <p class="drag-hint">
+    💡 枠の上でドラッグすると位置を直接調整できます。<br>
+    マウスホイールで拡大率を変更できます。
+  </p>
+
+  <!-- 使い方 -->
+  <div class="howto-section">
+    <h3>使い方</h3>
+
+    <div class="howto-block">
+      <h4>基本の流れ</h4>
+      <ol>
+        <li>レイアウトを選択する</li>
+        <li>各枠に写真をドロップ、またはクリックして設定</li>
+        <li>必要に応じて拡大率・位置を調整</li>
+        <li>「印刷する」ボタンを押す</li>
+      </ol>
+    </div>
+
+    <div class="howto-block">
+      <h4>印刷設定（重要）</h4>
+      <div class="note">
+        印刷ダイアログで必ず以下を設定してください：<br>
+        • <strong style="color:#e67e22">用紙サイズ：L判（輪郭なし）</strong><br>
+        • <strong style="color:#e67e22">余白：なし（ゼロ）</strong><br>
+        • <strong style="color:#e67e22">拡大縮小：なし（100%）</strong><br>
+        • 印刷品質：標準または高品質
+      </div>
+    </div>
+
+    <div class="howto-block">
+      <h4>ブラウザ別の印刷ダイアログの開き方</h4>
+      <table>
+        <tr><th>ブラウザ</th><th>操作</th></tr>
+        <tr><td>Chrome / Edge</td><td>Ctrl+P（Mac: ⌘+P）</td></tr>
+        <tr><td>Firefox</td><td>Ctrl+P（Mac: ⌘+P）</td></tr>
+        <tr><td>Safari</td><td>⌘+P</td></tr>
+      </table>
+    </div>
+
+    <div class="howto-block">
+      <h4>レイアウト一覧</h4>
+      <table>
+        <tr><th>名称</th><th>サイズ</th><th>枚数</th></tr>
+        <tr><td>混合</td><td>55×50 / 40×30 / 30×25</td><td>4枚</td></tr>
+        <tr><td>履歴書</td><td>40×30mm</td><td>4枚</td></tr>
+        <tr><td>免許証</td><td>30×24mm</td><td>6枚</td></tr>
+        <tr><td>パスポート</td><td>45×35mm</td><td>4枚</td></tr>
+        <tr><td>大型</td><td>60×40mm（横向き）</td><td>2枚</td></tr>
+      </table>
+    </div>
+
+    <div class="howto-block">
+      <h4>トンボマークについて</h4>
+      <ul>
+        <li>各写真の四隅に印刷されます</li>
+        <li>トンボの交点が切り取り位置です</li>
+        <li>各写真は切りしろ 1mm を含んでいます</li>
+      </ul>
+    </div>
+
+    <div class="howto-block">
+      <h4>画像の調整</h4>
+      <ul>
+        <li>枠をクリックして選択→スライダーで拡大率・XY位置を調整</li>
+        <li>枠の上でドラッグして位置を直接移動</li>
+        <li>マウスホイールで拡大率を変更</li>
+        <li>初期状態は画像中心を枠中心にセンタリング</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="file-input" accept="image/*" style="display:none">
+
+<script>
+// =====================================================
+//  レイアウト定義
+//  各枠: { l, t, w, h } (mm) — 切りしろ込みの枠サイズ
+//  label: 写真の仕上がりサイズ表示用
+// =====================================================
+
+/*
+  切りしろルール: 写真サイズ(縦×横) → 枠サイズ(縦+2)×(横+2)
+  間隔(枠外縁): 3mm
+  センタリング: 全体ブロックを用紙中央に配置
+*/
+
+var LAYOUTS = [
+  // ── レイアウト0: 混合 ──────────────────────────────
+  // 左右 gap=4mm（幅制約）、上下 gap=7mm
+  // 上段: [57×52] [4mm] [32×27]  幅=83mm  左右余白=(89-83)/2=3mm
+  // 下段: [42×32] [4mm] [32×27]  幅=63mm  中央: (89-63)/2=13mm
+  // 全体高: 57+7+42=106mm  上下余白=(127-106)/2=10.5mm
+  {
+    name: '混合',
+    slots: [
+      { l:  3,   t: 10.5, w: 52, h: 57, label: '55×50mm' },
+      { l: 59,   t: 10.5, w: 27, h: 32, label: '30×25mm' },
+      { l: 13,   t: 74.5, w: 32, h: 42, label: '40×30mm' },
+      { l: 49,   t: 74.5, w: 27, h: 32, label: '30×25mm' },
+    ]
+  },
+
+  // ── レイアウト1: 履歴書 40×30 ──────────────────────
+  // 枠: 42×32mm  2列×2行  gap=7mm
+  // 幅=32+7+32=71mm  左右余白=(89-71)/2=9mm
+  // 高=42+7+42=91mm  上下余白=(127-91)/2=18mm
+  {
+    name: '履歴書',
+    slots: [
+      { l:  9, t: 18, w: 32, h: 42, label: '40×30mm' },
+      { l: 48, t: 18, w: 32, h: 42, label: '40×30mm' },
+      { l:  9, t: 67, w: 32, h: 42, label: '40×30mm' },
+      { l: 48, t: 67, w: 32, h: 42, label: '40×30mm' },
+    ]
+  },
+
+  // ── レイアウト2: 免許証 30×24 ──────────────────────
+  // 枠: 32×26mm  2列×3行  gap=7mm
+  // 幅=26+7+26=59mm  左右余白=(89-59)/2=15mm
+  // 高=32+7+32+7+32=110mm  上下余白=(127-110)/2=8.5mm
+  {
+    name: '免許証',
+    slots: [
+      { l: 15, t:  8.5, w: 26, h: 32, label: '30×24mm' },
+      { l: 48, t:  8.5, w: 26, h: 32, label: '30×24mm' },
+      { l: 15, t: 47.5, w: 26, h: 32, label: '30×24mm' },
+      { l: 48, t: 47.5, w: 26, h: 32, label: '30×24mm' },
+      { l: 15, t: 86.5, w: 26, h: 32, label: '30×24mm' },
+      { l: 48, t: 86.5, w: 26, h: 32, label: '30×24mm' },
+    ]
+  },
+
+  // ── レイアウト3: パスポート 45×35 ──────────────────
+  // 枠: 47×37mm  2列×2行  gap=7mm
+  // 幅=37+7+37=81mm  左右余白=(89-81)/2=4mm
+  // 高=47+7+47=101mm  上下余白=(127-101)/2=13mm
+  {
+    name: 'パスポート',
+    slots: [
+      { l:  4, t: 13, w: 37, h: 47, label: '45×35mm' },
+      { l: 48, t: 13, w: 37, h: 47, label: '45×35mm' },
+      { l:  4, t: 67, w: 37, h: 47, label: '45×35mm' },
+      { l: 48, t: 67, w: 37, h: 47, label: '45×35mm' },
+    ]
+  },
+
+  // ── レイアウト4: 大型 60×40（90度回転） ────────────
+  // 写真を90度回転: 縦60×横40 → 縦40×横60
+  // 枠: 縦42×横62mm（切りしろ+1mm）  rotate=true
+  // 2枚縦並び  gap=7mm
+  // 幅=62mm  左右余白=(89-62)/2=13.5mm
+  // 高=42+7+42=91mm  上下余白=(127-91)/2=18mm
+  {
+    name: '大型',
+    slots: [
+      { l: 13.5, t: 18, w: 62, h: 42, label: '60×40mm', rotate: true },
+      { l: 13.5, t: 67, w: 62, h: 42, label: '60×40mm', rotate: true },
+    ]
+  },
+];
+
+// =====================================================
+//  アプリ状態
+// =====================================================
+
+var currentLayoutId = 0;
+var selectedSlotId  = 0;
+var fileInputTarget = null;
+
+// スロットデータ: レイアウトごとに独立して保持
+// layoutSlots[layoutId][slotIndex] = { img, zoom, offsetX, offsetY }
+var layoutSlots = LAYOUTS.map(function(layout) {
+  return layout.slots.map(function() {
+    return { img: null, zoom: 1, offsetX: 0, offsetY: 0 };
+  });
+});
+
+// =====================================================
+//  DOM 参照
+// =====================================================
+
+var page       = document.getElementById('page');
+var trimSvg    = document.getElementById('trim-marks');
+var slotBtnContainer = document.getElementById('slot-buttons');
+var adjSection = document.getElementById('adj-section');
+var slZoom     = document.getElementById('sl-zoom');
+var slX        = document.getElementById('sl-x');
+var slY        = document.getElementById('sl-y');
+var valZoom    = document.getElementById('val-zoom');
+var valX       = document.getElementById('val-x');
+var valY       = document.getElementById('val-y');
+var chkSync    = document.getElementById('chk-sync');
+
+// =====================================================
+//  ユーティリティ
+// =====================================================
+
+var SVG_NS = 'http://www.w3.org/2000/svg';
+function mm(v) { return v * 96 / 25.4; }
+
+function currentLayout() { return LAYOUTS[currentLayoutId]; }
+function currentSlots()  { return layoutSlots[currentLayoutId]; }
+
+// =====================================================
+//  トンボマーク描画
+// =====================================================
+
+function addLine(svg, x1, y1, x2, y2) {
+  var line = document.createElementNS(SVG_NS, 'line');
+  line.setAttribute('x1', x1);
+  line.setAttribute('y1', y1);
+  line.setAttribute('x2', x2);
+  line.setAttribute('y2', y2);
+  line.setAttribute('stroke', '#000');
+  line.setAttribute('stroke-width', mm(0.15));
+  line.setAttribute('stroke-linecap', 'square');
+  svg.appendChild(line);
+}
+
+/**
+ * トンボマークを描く。
+ *
+ * 左上角の例:
+ *        |
+ *     ┌――
+ *   - |画像
+ *
+ * 水平線: 枠の外縁から外側へ伸びる。Y座標は仕上がり角のY。
+ * 垂直線: 枠の外縁から外側へ伸びる。X座標は仕上がり角のX。
+ * 2本の線の延長線の交点が仕上がり角を示す。
+ * 線は枠（切りしろ込みの画像領域）の完全に外側にある。
+ *
+ * @param {number} finishX - 仕上がり角のX座標 (px)
+ * @param {number} finishY - 仕上がり角のY座標 (px)
+ * @param {number} edgeX   - 枠外縁のX座標 (px)
+ * @param {number} edgeY   - 枠外縁のY座標 (px)
+ * @param {number} dx      - 外側方向の符号 X (-1 or +1)
+ * @param {number} dy      - 外側方向の符号 Y (-1 or +1)
+ */
+function drawCornerMark(svg, finishX, finishY, edgeX, edgeY, dx, dy) {
+  var gap = mm(0.3); // 枠外縁から線の始点までの隙間
+  var len = mm(3.0); // 線の長さ
+
+  // 水平線: Y=仕上がり角のY、Xは枠外縁から外側へ
+  addLine(svg,
+    edgeX + dx * gap, finishY,
+    edgeX + dx * (gap + len), finishY
+  );
+
+  // 垂直線: X=仕上がり角のX、Yは枠外縁から外側へ
+  addLine(svg,
+    finishX, edgeY + dy * gap,
+    finishX, edgeY + dy * (gap + len)
+  );
+}
+
+function renderTrimMarks() {
+  while (trimSvg.firstChild) trimSvg.removeChild(trimSvg.firstChild);
+  var bleed = 1; // mm (切りしろ)
+  currentLayout().slots.forEach(function(s) {
+    // 枠外縁 (切りしろ込みの画像領域の端)
+    var eL = mm(s.l);           // 枠左端
+    var eT = mm(s.t);           // 枠上端
+    var eR = mm(s.l + s.w);     // 枠右端
+    var eB = mm(s.t + s.h);     // 枠下端
+    // 仕上がり角 (枠外縁から bleed 分内側)
+    var fL = mm(s.l + bleed);       // 仕上がり左端
+    var fT = mm(s.t + bleed);       // 仕上がり上端
+    var fR = mm(s.l + s.w - bleed); // 仕上がり右端
+    var fB = mm(s.t + s.h - bleed); // 仕上がり下端
+    // 左上角
+    drawCornerMark(trimSvg, fL, fT, eL, eT, -1, -1);
+    // 右上角
+    drawCornerMark(trimSvg, fR, fT, eR, eT, +1, -1);
+    // 左下角
+    drawCornerMark(trimSvg, fL, fB, eL, eB, -1, +1);
+    // 右下角
+    drawCornerMark(trimSvg, fR, fB, eR, eB, +1, +1);
+  });
+}
+
+// =====================================================
+//  写真描画
+// =====================================================
+
+function renderSlot(slotId) {
+  var slot = currentSlots()[slotId];
+  var slotDef = currentLayout().slots[slotId];
+  var item = page.querySelectorAll('.photo-item')[slotId];
+  if (!item) return;
+  var canvas = item.querySelector('canvas');
+  var ctx = canvas.getContext('2d');
+
+  var rect = item.getBoundingClientRect();
+  var dpr = window.devicePixelRatio || 1;
+  canvas.width  = rect.width  * dpr;
+  canvas.height = rect.height * dpr;
+  ctx.scale(dpr, dpr);
+
+  var cw = rect.width, ch = rect.height;
+  ctx.clearRect(0, 0, cw, ch);
+  if (!slot.img) return;
+
+  var iw = slot.img.naturalWidth, ih = slot.img.naturalHeight;
+
+  if (slotDef && slotDef.rotate) {
+    // 90度回転描画: 枠を縦横入れ替えた仮想キャンバスとして描画
+    // 枠サイズ(cw×ch)に対し、画像を-90度回転して収める
+    // 回転後の仮想サイズ: vw=ch, vh=cw
+    var vw = ch, vh = cw;
+    var fitScale = Math.max(vw / iw, vh / ih);
+    var scale = fitScale * slot.zoom;
+    var dw = iw * scale, dh = ih * scale;
+    // 仮想座標系でのオフセット（枠の短辺・長辺に対する割合）
+    var vdx = (vw - dw) / 2 + slot.offsetX * vw;
+    var vdy = (vh - dh) / 2 + slot.offsetY * vh;
+    // 回転変換: 中心を枠中央に置き -90度回転
+    ctx.save();
+    ctx.translate(cw / 2, ch / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.translate(-vw / 2, -vh / 2);
+    ctx.drawImage(slot.img, vdx, vdy, dw, dh);
+    ctx.restore();
+  } else {
+    var fitScale = Math.max(cw / iw, ch / ih);
+    var scale = fitScale * slot.zoom;
+    var dw = iw * scale, dh = ih * scale;
+    var dx = (cw - dw) / 2 + slot.offsetX * cw;
+    var dy = (ch - dh) / 2 + slot.offsetY * ch;
+    ctx.drawImage(slot.img, dx, dy, dw, dh);
+  }
+}
+
+function renderAllSlots() {
+  currentSlots().forEach(function(_, i) { renderSlot(i); });
+}
+
+// =====================================================
+//  枠 DOM の生成・再構築
+// =====================================================
+
+function buildSlots() {
+  // 既存の photo-item を削除
+  var existing = page.querySelectorAll('.photo-item');
+  existing.forEach(function(el) { el.remove(); });
+
+  var layout = currentLayout();
+  layout.slots.forEach(function(s, i) {
+    var item = document.createElement('div');
+    item.className = 'photo-item';
+    item.dataset.id = i;
+    item.style.left   = s.l + 'mm';
+    item.style.top    = s.t + 'mm';
+    item.style.width  = s.w + 'mm';
+    item.style.height = s.h + 'mm';
+
+    var canvas = document.createElement('canvas');
+    var ph = document.createElement('div');
+    ph.className = 'placeholder';
+    ph.innerHTML = '<span class="icon">📷</span><span>ドロップ<br>またはクリック</span>';
+    var lbl = document.createElement('div');
+    lbl.className = 'photo-label';
+    lbl.textContent = s.label;
+
+    item.appendChild(canvas);
+    item.appendChild(ph);
+    item.appendChild(lbl);
+
+    // page の末尾に追加（trimSvg は page の外にあるので insertBefore 不要）
+    page.appendChild(item);
+
+    // 画像が既にある場合は has-image を付与
+    if (currentSlots()[i].img) {
+      item.classList.add('has-image');
+    }
+
+    attachItemEvents(item, i);
+  });
+
+  buildSlotButtons();
+  renderTrimMarks();
+  renderAllSlots();
+
+  // 選択枠を更新（枠数が変わった場合は 0 に戻す）
+  var clampedId = Math.min(selectedSlotId, layout.slots.length - 1);
+  selectSlot(clampedId);
+}
+
+// =====================================================
+//  枠選択ボタンの生成
+// =====================================================
+
+function buildSlotButtons() {
+  slotBtnContainer.innerHTML = '';
+  var layout = currentLayout();
+  layout.slots.forEach(function(s, i) {
+    var btn = document.createElement('button');
+    btn.className = 'slot-btn';
+    btn.textContent = (i + 1) + '\n' + s.label;
+    btn.style.whiteSpace = 'pre-line';
+    btn.dataset.id = i;
+    btn.addEventListener('click', function() { selectSlot(i); });
+    slotBtnContainer.appendChild(btn);
+  });
+}
+
+// =====================================================
+//  枠の選択
+// =====================================================
+
+function selectSlot(id) {
+  selectedSlotId = id;
+
+  var items = page.querySelectorAll('.photo-item');
+  items.forEach(function(el) { el.classList.remove('selected'); });
+  if (items[id]) items[id].classList.add('selected');
+
+  var btns = slotBtnContainer.querySelectorAll('.slot-btn');
+  btns.forEach(function(b) { b.classList.remove('active'); });
+  if (btns[id]) btns[id].classList.add('active');
+
+  var s = currentSlots()[id];
+  slZoom.value = Math.round(s.zoom * 100);
+  slX.value    = Math.round(s.offsetX * 100);
+  slY.value    = Math.round(s.offsetY * 100);
+  updateValLabels();
+
+  adjSection.classList.toggle('disabled', !s.img);
+}
+
+// =====================================================
+//  スライダー操作
+// =====================================================
+
+function onSliderChange() {
+  var zoom = parseInt(slZoom.value) / 100;
+  var ox   = parseInt(slX.value)    / 100;
+  var oy   = parseInt(slY.value)    / 100;
+  updateValLabels();
+
+  if (chkSync.checked) {
+    // 全枠に同期
+    currentSlots().forEach(function(s, i) {
+      s.zoom = zoom; s.offsetX = ox; s.offsetY = oy;
+      renderSlot(i);
+    });
+  } else {
+    var s = currentSlots()[selectedSlotId];
+    s.zoom = zoom; s.offsetX = ox; s.offsetY = oy;
+    renderSlot(selectedSlotId);
+  }
+}
+
+function updateValLabels() {
+  valZoom.textContent = slZoom.value + '%';
+  valX.textContent    = slX.value    + '%';
+  valY.textContent    = slY.value    + '%';
+}
+
+function resetTransform() {
+  if (chkSync.checked) {
+    currentSlots().forEach(function(s, i) {
+      s.zoom = 1; s.offsetX = 0; s.offsetY = 0;
+      renderSlot(i);
+    });
+  } else {
+    var s = currentSlots()[selectedSlotId];
+    s.zoom = 1; s.offsetX = 0; s.offsetY = 0;
+    renderSlot(selectedSlotId);
+  }
+  slZoom.value = 100; slX.value = 0; slY.value = 0;
+  updateValLabels();
+}
+
+// =====================================================
+//  画像読み込み
+// =====================================================
+
+function loadImageToSlot(file, id) {
+  if (!file || !file.type.startsWith('image/')) return;
+  var reader = new FileReader();
+  reader.onload = function(e) {
+    var img = new Image();
+    img.onload = function() {
+      var slots = currentSlots();
+
+      if (chkSync.checked) {
+        // 全枠に同じ画像を設定
+        slots.forEach(function(s, i) {
+          s.img = img; s.zoom = 1; s.offsetX = 0; s.offsetY = 0;
+          var item = page.querySelectorAll('.photo-item')[i];
+          if (item) item.classList.add('has-image');
+          renderSlot(i);
+        });
+        selectSlot(id);
+      } else {
+        slots[id].img = img;
+        slots[id].zoom = 1; slots[id].offsetX = 0; slots[id].offsetY = 0;
+        var item = page.querySelectorAll('.photo-item')[id];
+        if (item) item.classList.add('has-image');
+        renderSlot(id);
+        selectSlot(id);
+      }
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+// =====================================================
+//  枠イベントのアタッチ
+// =====================================================
+
+function attachItemEvents(item, id) {
+
+  // ドラッグ＆ドロップ
+  item.addEventListener('dragenter', function(e) {
+    e.preventDefault(); item.classList.add('drag-over');
+  });
+  item.addEventListener('dragover', function(e) {
+    e.preventDefault(); e.dataTransfer.dropEffect = 'copy';
+  });
+  item.addEventListener('dragleave', function(e) {
+    if (!item.contains(e.relatedTarget)) item.classList.remove('drag-over');
+  });
+  item.addEventListener('drop', function(e) {
+    e.preventDefault(); item.classList.remove('drag-over');
+    loadImageToSlot(e.dataTransfer.files[0], id);
+  });
+
+  // クリックでファイル選択
+  item.addEventListener('click', function() {
+    if (item._wasDragging) { item._wasDragging = false; return; }
+    selectSlot(id);
+    fileInputTarget = id;
+    var fi = document.getElementById('file-input');
+    fi.value = ''; fi.click();
+  });
+
+  // マウスドラッグで位置調整
+  var dragging = false, startX, startY, startOX, startOY;
+
+  item.addEventListener('mousedown', function(e) {
+    if (!currentSlots()[id].img) return;
+    e.preventDefault();
+    dragging = true; item._wasDragging = false;
+    startX = e.clientX; startY = e.clientY;
+    startOX = currentSlots()[id].offsetX;
+    startOY = currentSlots()[id].offsetY;
+    selectSlot(id);
+  });
+
+  window.addEventListener('mousemove', function(e) {
+    if (!dragging) return;
+    var rect = item.getBoundingClientRect();
+    var dx = (e.clientX - startX) / rect.width;
+    var dy = (e.clientY - startY) / rect.height;
+    if (Math.abs(dx) > 0.003 || Math.abs(dy) > 0.003) item._wasDragging = true;
+
+    var applyMove = function(s) {
+      s.offsetX = Math.max(-1, Math.min(1, startOX + dx));
+      s.offsetY = Math.max(-1, Math.min(1, startOY + dy));
+    };
+
+    if (chkSync.checked) {
+      currentSlots().forEach(function(s, i) { applyMove(s); renderSlot(i); });
+    } else {
+      applyMove(currentSlots()[id]);
+      renderSlot(id);
+    }
+
+    if (selectedSlotId === id) {
+      slX.value = Math.round(currentSlots()[id].offsetX * 100);
+      slY.value = Math.round(currentSlots()[id].offsetY * 100);
+      updateValLabels();
+    }
+  });
+
+  window.addEventListener('mouseup', function() { dragging = false; });
+
+  // マウスホイールで拡大率調整
+  item.addEventListener('wheel', function(e) {
+    if (!currentSlots()[id].img) return;
+    e.preventDefault();
+    var delta = e.deltaY > 0 ? -0.05 : 0.05;
+
+    if (chkSync.checked) {
+      var base = currentSlots()[id].zoom;
+      var newZoom = Math.max(0.5, Math.min(3.0, base + delta));
+      currentSlots().forEach(function(s, i) {
+        s.zoom = newZoom; renderSlot(i);
+      });
+      if (selectedSlotId === id) {
+        slZoom.value = Math.round(newZoom * 100); updateValLabels();
+      }
+    } else {
+      var s = currentSlots()[id];
+      s.zoom = Math.max(0.5, Math.min(3.0, s.zoom + delta));
+      renderSlot(id);
+      if (selectedSlotId === id) {
+        slZoom.value = Math.round(s.zoom * 100); updateValLabels();
+      }
+    }
+  }, { passive: false });
+}
+
+// =====================================================
+//  ファイル入力
+// =====================================================
+
+document.getElementById('file-input').addEventListener('change', function(e) {
+  if (fileInputTarget !== null && e.target.files[0]) {
+    loadImageToSlot(e.target.files[0], fileInputTarget);
+  }
+  fileInputTarget = null;
+});
+
+// =====================================================
+//  レイアウト切り替えボタン
+// =====================================================
+
+document.querySelectorAll('.layout-btn').forEach(function(btn) {
+  btn.addEventListener('click', function() {
+    var id = parseInt(btn.dataset.layout);
+    if (id === currentLayoutId) return;
+    currentLayoutId = id;
+
+    document.querySelectorAll('.layout-btn').forEach(function(b) {
+      b.classList.toggle('active', b === btn);
+    });
+
+    selectedSlotId = 0;
+    buildSlots();
+  });
+});
+
+// =====================================================
+//  ウィンドウリサイズ
+// =====================================================
+
+window.addEventListener('resize', function() {
+  renderAllSlots();
+  renderTrimMarks();
+});
+
+// =====================================================
+//  初期化
+// =====================================================
+
+buildSlots();
+</script>
+
+</body>
+</html>
